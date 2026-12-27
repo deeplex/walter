@@ -124,10 +124,12 @@ namespace Deeplex.Saverwalter.WebAPI.Services.DbServices
 
             try
             {
-                var wohnungen = entry.Wohnungen!
-                    .SelectMany(wohnung => Ctx.Wohnungen.Where(w => w.WohnungId == wohnung.Id));
-                var authRx = await Auth.AuthorizeAsync(user, wohnungen, [Operations.SubCreate]);
-                if (!authRx.Succeeded)
+                var wohnungIds = entry.SelectedWohnungen?.Select(w => w.Id).ToList() ?? [];
+                // Ohne Wohnungen greift die Regel für Entitäten ohne Wohnungsbezug.
+                var erlaubt = wohnungIds.Count == 0
+                    ? (await Auth.AuthorizeAsync(user, Enumerable.Empty<Wohnung>(), [Operations.SubCreate])).Succeeded
+                    : await Utils.CanAccessAllWohnungen(Auth, Ctx, user, wohnungIds, Operations.SubCreate);
+                if (!erlaubt)
                 {
                     return new ForbidResult();
                 }
@@ -176,6 +178,21 @@ namespace Deeplex.Saverwalter.WebAPI.Services.DbServices
                 if (entry.Typ == null)
                 {
                     throw new ArgumentException("entry has no Typ.");
+                }
+
+                // Nur hinzugefügte und entfernte Wohnungen prüfen: gemeinsam verwaltete
+                // Umlagen bleiben so für jeden Verwalter bearbeitbar.
+                if (entry.SelectedWohnungen is IEnumerable<SelectionEntry> auswahl)
+                {
+                    var geaenderteWohnungIds = entity.Wohnungen
+                        .Select(w => w.WohnungId)
+                        .ToHashSet();
+                    geaenderteWohnungIds.SymmetricExceptWith(auswahl.Select(w => w.Id));
+                    if (geaenderteWohnungIds.Count > 0 &&
+                        !await Utils.CanAccessAllWohnungen(Auth, Ctx, user, geaenderteWohnungIds, Operations.Update))
+                    {
+                        return new ForbidResult();
+                    }
                 }
 
                 entity.Typ = (await Ctx.Umlagetypen.FindAsync(entry.Typ.Id))!;

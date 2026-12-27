@@ -5,6 +5,8 @@ type E = Record<string, unknown>;
 const s = (v: unknown): boolean => typeof v === 'string' && v.trim().length > 0;
 const n = (v: unknown): boolean => v != null;
 const id = (v: unknown): boolean => !!(v as E)?.id;
+// Für Aufzählungen wie den Umlageschlüssel, deren erster Eintrag die Id 0 hat.
+const auswahl = (v: unknown): boolean => n((v as E)?.id);
 
 export const validateAdresse = (e: unknown): boolean => {
     const x = e as E;
@@ -46,7 +48,9 @@ export const validateBankkonto = (e: unknown): boolean =>
     s((e as E)?.iban) || s((e as E)?.bank);
 export const validateUmlage = (e: unknown): boolean => {
     const x = e as E;
-    return id(x?.typ) && id(x?.schluessel);
+    const versionBeginn = (x?.versionen as E[])?.[0]?.beginn;
+    // Den Beginn gibt nur eine neue Umlage an, danach gehört er zur Version.
+    return id(x?.typ) && auswahl(x?.schluessel) && (id(x) || s(versionBeginn));
 };
 export const validateUmlagetyp = (e: unknown): boolean =>
     s((e as E)?.bezeichnung);
@@ -101,7 +105,7 @@ export const validateWohnungVersion = (e: unknown): boolean => {
 };
 export const validateUmlageVersion = (e: unknown): boolean => {
     const x = e as E;
-    return s(x?.beginn) && id(x?.schluessel);
+    return s(x?.beginn) && auswahl(x?.schluessel);
 };
 export const validateWohnungEigentuemer = (e: unknown): boolean => {
     const x = e as E;

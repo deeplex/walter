@@ -41,15 +41,26 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
     $: readonly = entry?.permissions?.update === false;
     $: isNew = !entry.id;
 
-    $: newVersion = (entry.versionen?.[0] ??
-        {}) as Partial<WalterUmlageVersionEntry>;
+    // Eine neue Umlage trägt ihre erste Version in `entry`, damit Schlüssel und
+    // Beginn mitgespeichert werden. Als Funktion, weil Svelte die Zuweisung an
+    // `entry` in der reaktiven Anweisung selbst als Zyklus ablehnt.
+    function ergaenzeErsteVersion() {
+        if (entry.id) return;
+        if (!entry.versionen?.length) {
+            entry.versionen = [{} as WalterUmlageVersionEntry];
+        }
+        const { schluessel } = entry.versionen[0];
+        if (entry.schluessel !== schluessel) entry.schluessel = schluessel;
+    }
+    $: (entry, ergaenzeErsteVersion());
+    $: newVersion = entry.versionen?.[0];
 
     $: sortedVersionen = [...(entry.versionen ?? [])].sort((a, b) =>
         a.beginn.localeCompare(b.beginn)
     );
     $: latestVersion = sortedVersionen.at(-1);
 
-    // In new mode: bind directly to newVersion.schluessel
+    // In new mode: bind directly to entry.versionen[0]
     // In edit mode: use a copy for change detection
     let editSchluessel: WalterSelectionEntry | undefined;
     let initialized = false;
@@ -70,7 +81,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
     let hkvoBlockSave = false;
 
     // Current displayed schluessel for HKVO check (works for both new and edit)
-    $: currentSchluessel = isNew ? newVersion.schluessel : editSchluessel;
+    $: currentSchluessel = isNew ? newVersion?.schluessel : editSchluessel;
 
     export let commitVersionIfPending: () => Promise<void> = async () => {};
     $: commitVersionIfPending = async () => {
@@ -116,21 +127,21 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
         bind:value={entry.typ}
         title="Betriebskostentyp der Umlage"
     />
-    {#if isNew}
+    {#if isNew && entry.versionen?.[0]}
         <WalterComboBox
             required
             {readonly}
             entries={umlageschluessel}
-            bind:value={newVersion.schluessel}
+            bind:value={entry.versionen[0].schluessel}
             titleText="Umlageschlüssel"
         />
         <WalterDatePicker
             required
             disabled={readonly}
-            bind:value={newVersion.beginn}
+            bind:value={entry.versionen[0].beginn}
             labelText="Beginn"
         />
-    {:else}
+    {:else if !isNew}
         <WalterComboBox
             required
             {readonly}
