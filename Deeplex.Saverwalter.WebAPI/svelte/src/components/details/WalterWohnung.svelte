@@ -36,8 +36,15 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
     $: readonly = entry?.permissions?.update === false;
     $: isNew = !entry.id;
 
-    $: newVersion = (entry.versionen?.[0] ??
-        {}) as Partial<WalterWohnungVersionEntry>;
+    // Eine neue Wohnung trägt ihre erste Version in `entry`, damit der Beginn
+    // mitgespeichert wird.
+    function ergaenzeErsteVersion() {
+        if (!entry.id && !entry.versionen?.length) {
+            entry.versionen = [{} as WalterWohnungVersionEntry];
+        }
+    }
+    $: (entry, ergaenzeErsteVersion());
+    $: newVersion = entry.versionen?.[0];
 
     $: sortedVersionen = [...(entry.versionen ?? [])].sort((a, b) =>
         a.beginn.localeCompare(b.beginn)
@@ -52,7 +59,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
         const source = isNew ? newVersion : latestVersion;
         if (source) {
             displayVersion = isNew
-                ? newVersion
+                ? source
                 : {
                       wohnflaeche: source.wohnflaeche,
                       nutzflaeche: source.nutzflaeche,
@@ -62,6 +69,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
             initialized = true;
         }
     }
+
+    // Die Maße einer neuen Wohnung erwartet die API direkt am Eintrag.
+    function uebernimmMasse(version: Partial<WalterWohnungVersionEntry>) {
+        if (entry.id) return;
+        entry.wohnflaeche = version.wohnflaeche;
+        entry.nutzflaeche = version.nutzflaeche;
+        entry.miteigentumsanteile = version.miteigentumsanteile;
+        entry.einheiten = version.einheiten;
+    }
+    $: uebernimmMasse(displayVersion);
 
     $: hasVersionChanges =
         !isNew &&
@@ -119,11 +136,11 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
         bind:value={entry.bezeichnung}
         labelText="Bezeichnung"
     />
-    {#if isNew}
+    {#if isNew && entry.versionen?.[0]}
         <WalterDatePicker
             required
             disabled={readonly}
-            bind:value={newVersion.beginn}
+            bind:value={entry.versionen[0].beginn}
             labelText="Beginn"
         />
     {/if}

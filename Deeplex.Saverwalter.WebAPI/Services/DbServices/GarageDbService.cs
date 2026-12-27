@@ -81,17 +81,22 @@ namespace Deeplex.Saverwalter.WebAPI.Services.DbServices
                 var besitzer = await Ctx.Kontakte.FindAsync(entry.Besitzer?.Id);
                 if (besitzer == null) return new BadRequestResult();
 
-                var idx = $"G{entry.Id:D5}";
+                // Die Kontonummer enthält die Garagen-Id; die steht erst nach dem Speichern fest.
                 var entity = new Garage(entry.Kennung)
                 {
                     Besitzer = besitzer,
                     Adresse = entry.Adresse is AdresseEntryBase a ? GetAdresse(a, Ctx) : null,
                     Notiz = entry.Notiz,
-                    Ertragskonto = new Buchungskonto($"{idx}-EK", "Garagenmietertrag", BuchungskontoTyp.Ertrag)
+                    Ertragskonto = new Buchungskonto("", "Garagenmietertrag", BuchungskontoTyp.Ertrag)
                 };
 
+                await using var tx = await Ctx.Database.BeginTransactionAsync();
                 Ctx.Garagen.Add(entity);
-                Ctx.SaveChanges();
+                await Ctx.SaveChangesAsync();
+
+                entity.Ertragskonto.Kontonummer = $"G{entity.GarageId:D5}-EK";
+                await Ctx.SaveChangesAsync();
+                await tx.CommitAsync();
 
                 return new GarageEntry(entity, entry.Permissions);
             }

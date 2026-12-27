@@ -92,7 +92,12 @@ namespace Deeplex.Saverwalter.WebAPI.Services.DbServices
 
             try
             {
-                var entity = new Wohnung(entry.Bezeichnung);
+                // Die Kontonummern enthalten die Wohnungs-Id; die steht erst nach dem Speichern fest.
+                var entity = new Wohnung(entry.Bezeichnung)
+                {
+                    MietErtragskonto = new Buchungskonto("", $"Mieterlöse {entry.Bezeichnung}", BuchungskontoTyp.Ertrag),
+                    AufwandsKonto = new Buchungskonto("", $"Erhaltungsaufwand {entry.Bezeichnung}", BuchungskontoTyp.Aufwand)
+                };
                 var firstVersion = entry.Versionen.FirstOrDefault();
                 var beginn = firstVersion?.Beginn ?? DateOnly.FromDateTime(DateTime.Today);
                 var version = new WohnungVersion(
@@ -122,7 +127,16 @@ namespace Deeplex.Saverwalter.WebAPI.Services.DbServices
 
 
 
-                Ctx.SaveChanges();
+                await using var tx = await Ctx.Database.BeginTransactionAsync();
+                await Ctx.SaveChangesAsync();
+
+                var idx = $"W{entity.WohnungId:D5}";
+                entity.MietErtragskonto.Kontonummer = $"{idx}-M";
+                entity.AufwandsKonto.Kontonummer = $"{idx}-E";
+                await Ctx.SaveChangesAsync();
+                await tx.CommitAsync();
+                // Die Oberfläche springt nach dem Speichern auf diese Id.
+                entry.Id = entity.WohnungId;
 
                 return entry;
             }

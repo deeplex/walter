@@ -155,7 +155,13 @@ namespace Deeplex.Saverwalter.WebAPI.Services.DbServices
             }
             var schluessel = (Umlageschluessel)entry.Schluessel.Id;
             var typ = Ctx.Umlagetypen.First(typ => typ.UmlagetypId == entry.Typ.Id);
-            var entity = new Umlage { Typ = typ };
+            // Die Kontonummern enthalten die Umlage-Id; die steht erst nach dem Speichern fest.
+            var entity = new Umlage
+            {
+                Typ = typ,
+                NkVerrechnungsKonto = new Buchungskonto("", $"NK-Verrechnung {typ.Bezeichnung}", BuchungskontoTyp.Passiv),
+                ZahlungsKonto = new Buchungskonto("", $"NK-Zahlung {typ.Bezeichnung}", BuchungskontoTyp.Aktiv)
+            };
             var firstVersion = entry.Versionen.FirstOrDefault();
             var beginn = firstVersion?.Beginn ?? DateOnly.FromDateTime(DateTime.Today);
             var version = new UmlageVersion(beginn, schluessel)
@@ -165,8 +171,15 @@ namespace Deeplex.Saverwalter.WebAPI.Services.DbServices
             entity.Versionen.Add(version);
 
             SetOptionalValues(entity, entry);
+            using var tx = Ctx.Database.BeginTransaction();
             Ctx.Umlagen.Add(entity);
             Ctx.SaveChanges();
+
+            var idx = $"U{entity.UmlageId:D5}";
+            entity.NkVerrechnungsKonto.Kontonummer = $"{idx}-NR";
+            entity.ZahlungsKonto.Kontonummer = $"{idx}-ZK";
+            Ctx.SaveChanges();
+            tx.Commit();
 
             return new UmlageEntry(entity, entry.Permissions);
         }

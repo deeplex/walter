@@ -155,7 +155,7 @@ namespace Deeplex.Saverwalter.WebAPI
 
                 options.AddPolicy("RequireOwner", policy =>
                 {
-                    policy.RequireClaim(ClaimTypes.Role, [UserRole.Owner.ToString()]);
+                    policy.RequireClaim(ClaimTypes.Role, [UserRole.Owner.ToString(), UserRole.Admin.ToString()]);
                 });
             });
 

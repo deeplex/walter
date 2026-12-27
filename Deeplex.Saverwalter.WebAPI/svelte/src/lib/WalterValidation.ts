@@ -16,7 +16,9 @@ export const validateAdresse = (e: unknown): boolean => {
 };
 export const validateWohnung = (e: unknown): boolean => {
     const x = e as E;
+    const versionBeginn = (x?.versionen as E[])?.[0]?.beginn;
     return (
+        (id(x) || s(versionBeginn)) &&
         validateAdresse(x?.adresse) &&
         s(x?.bezeichnung) &&
         n(x?.wohnflaeche) &&
